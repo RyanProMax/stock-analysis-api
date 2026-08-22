@@ -51,7 +51,7 @@ flowchart LR
 - 页面兼容字段：`name`、`symbol`、`region`、`value`、`change`、
   `direction`、`note`、`source`、`as_of`
 - 机器字段：`kind`、`unit`、`latest_value`、`previous_value`、
-  `change_value`、`change_ratio`、`provider`
+  `previous_as_of`、`change_value`、`change_ratio`、`provider`
 - 审计字段：`provider_attempts`
 
 ## Provider Policy

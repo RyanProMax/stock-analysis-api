@@ -1,8 +1,11 @@
 # 当前任务计划
 
-更新时间：2026-07-30
+更新时间：2026-08-22
 
 ## 当前目标
+
+- 已为 Stock Daily 的盘面归因窗口补充 `daily-pack.previous_as_of`，保持一次性、
+  只读、无持久化 contract，并通过 CLI / service 全量回归。
 
 - 审计当前项目完成度，明确已经可用的功能面、仍属 MVP 的能力与下一阶段优先级。
 - 将配套 `stock-analysis-skill` 从独立仓库整合到

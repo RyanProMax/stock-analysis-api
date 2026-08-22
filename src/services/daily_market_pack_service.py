@@ -353,6 +353,7 @@ class DailyMarketPackService:
             "unit": unit,
             "latest_value": latest.value,
             "previous_value": previous.value,
+            "previous_as_of": previous.date,
             "change_value": change_value,
             "change_ratio": change_ratio,
             "display_value": display_value,

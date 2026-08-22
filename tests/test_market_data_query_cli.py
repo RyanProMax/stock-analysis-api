@@ -136,6 +136,7 @@ def test_daily_pack_uses_freshest_us_candidate_and_exposes_machine_fields():
     item = payload["data"]["markets"][0]
     assert item["provider"] == "yahoo_finance"
     assert item["as_of"] == "2026-07-28"
+    assert item["previous_as_of"] == "2026-07-27"
     assert item["latest_value"] == 6484.2
     assert item["previous_value"] == 6420
     assert item["change_ratio"] == 0.01
@@ -182,6 +183,7 @@ def test_cn_provider_falls_back_in_order_without_calling_later_sources():
 
     assert payload["status"] == "ok"
     assert payload["data"]["markets"][0]["provider"] == "eastmoney"
+    assert payload["data"]["markets"][0]["previous_as_of"] == "2026-07-27"
     assert tencent.calls == ["SSE"]
     assert eastmoney.calls == ["SSE"]
     assert yahoo.calls == []
@@ -281,6 +283,7 @@ def test_cli_emits_strict_json_without_starting_http_service():
     assert payload["schema_version"] == "market-data-query.v1"
     assert payload["data"]["markets"][0]["display_value"] == "4.24%"
     assert payload["data"]["markets"][0]["display_change"] == "+4 bp"
+    assert payload["data"]["markets"][0]["previous_as_of"] == "2026-07-27"
 
 
 def test_yahoo_provider_excludes_a_daily_row_before_the_market_close_cutoff():
