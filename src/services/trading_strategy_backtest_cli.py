@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 from typing import Any, Optional, Sequence, TextIO
 
-from ..data_provider.sources.futu import FutuOpenDGateway
+from ..data_provider.sources.futu import FutuCliGateway
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,7 +73,7 @@ def _load_kline_json(raw: str) -> list[dict[str, Any]]:
 
 
 def _fetch_futu_klines(args: argparse.Namespace, codes: list[str]) -> list[dict[str, Any]]:
-    gateway = FutuOpenDGateway()
+    gateway = FutuCliGateway()
     rows: list[dict[str, Any]] = []
     for code in codes:
         for row in gateway.request_history_kline(
@@ -239,7 +239,7 @@ def main(argv: Optional[Sequence[str]] = None, *, writer: Optional[TextIO] = Non
                 "buy_above": buy_above,
                 "quantity": args.quantity,
                 "max_order_notional": args.max_order_notional,
-                "source": "static_kline" if args.kline_json else "futu_opend",
+                "source": "static_kline" if args.kline_json else "futu_cli",
                 "start": args.start,
                 "end": args.end,
                 "ktype": args.ktype,

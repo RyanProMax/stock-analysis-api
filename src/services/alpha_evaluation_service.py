@@ -331,9 +331,15 @@ class AlphaEvaluationService:
         if frame.empty:
             return values
         for _, group in frame.groupby("date"):
-            if len(group) < 2 or group["factor"].nunique(dropna=True) < 2:
+            pair = group[["factor", column]].dropna()
+            if len(pair) < 2 or pair["factor"].nunique() < 2 or pair[column].nunique() < 2:
                 continue
-            correlation = group["factor"].corr(group[column], method=method)
+            if method == "spearman":
+                correlation = pair["factor"].rank(method="average").corr(
+                    pair[column].rank(method="average"), method="pearson"
+                )
+            else:
+                correlation = pair["factor"].corr(pair[column], method=method)
             if self._is_finite(correlation):
                 values.append(float(correlation))
         return values

@@ -1175,13 +1175,13 @@ def main() -> int:
     parser.add_argument(
         "--futu-host",
         default="127.0.0.1",
-        help="Futu OpenD host for --debut-price-source futu-kline",
+        help="Deprecated no-op (migrated from OpenD to futu CLI)",
     )
     parser.add_argument(
         "--futu-port",
         type=int,
         default=11111,
-        help="Futu OpenD port for --debut-price-source futu-kline",
+        help="Deprecated no-op (migrated from OpenD to futu CLI)",
     )
     parser.add_argument(
         "--futu-delay",

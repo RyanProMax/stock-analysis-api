@@ -53,8 +53,6 @@ fastapi==0.121.3
     # via stock-analysis-api (pyproject.toml)
 frozendict==2.4.7
     # via yfinance
-futu-api==10.9.6908
-    # via stock-analysis-api (pyproject.toml)
 h11==0.16.0
     # via uvicorn
 html5lib==1.1
@@ -98,7 +96,6 @@ pandas==2.3.3
     #   akshare
     #   baostock
     #   efinance
-    #   futu-api
     #   pytdx
     #   stockstats
     #   tushare
@@ -108,15 +105,11 @@ peewee==4.0.1
 platformdirs==4.9.4
     # via yfinance
 protobuf==6.33.5
-    # via
-    #   futu-api
-    #   yfinance
+    # via yfinance
 py==1.11.0
     # via retry
 pycparser==3.0
     # via cffi
-pycryptodome==3.23.0
-    # via futu-api
 pydantic==2.12.5
     # via fastapi
 pydantic-core==2.41.5
@@ -155,9 +148,7 @@ rich==14.3.3
     #   stock-analysis-api (pyproject.toml)
     #   efinance
 simplejson==3.20.2
-    # via
-    #   futu-api
-    #   tushare
+    # via tushare
 six==1.17.0
     # via
     #   html5lib

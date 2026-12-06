@@ -93,7 +93,7 @@ def test_futu_provider_normalizes_market_snapshot_contract():
             volume=12345,
             turnover=67890.5,
             as_of="2026-05-05 15:59:59",
-            source="futu_opend",
+            source="futu_cli",
             raw=FakeFutuGateway().get_market_snapshots(["HK.00700"])[0],
         )
     ]

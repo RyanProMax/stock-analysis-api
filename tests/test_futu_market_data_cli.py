@@ -251,7 +251,7 @@ def test_global_state_cli_contract():
 
     assert exit_code == 0
     assert payload["status"] == "ok"
-    assert payload["source"] == "futu_opend"
+    assert payload["source"] == "futu_cli"
     assert payload["data"]["qot_logined"] is True
 
 
@@ -426,7 +426,7 @@ def test_snapshot_cli_contract():
 
     assert exit_code == 0
     assert payload["status"] == "ok"
-    assert payload["source"] == "futu_opend"
+    assert payload["source"] == "futu_cli"
     assert payload["request"] == {"codes": ["HK.00700"], "count": 1}
     assert payload["data"][0]["code"] == "HK.00700"
     assert payload["data"][0]["raw"]["stock_owner"] is None
@@ -437,7 +437,7 @@ def test_symbol_rules_cli_extracts_lot_size_and_tick_from_futu_snapshot():
 
     assert exit_code == 0
     assert payload["status"] == "ok"
-    assert payload["source"] == "futu_opend"
+    assert payload["source"] == "futu_cli"
     assert payload["request"] == {"codes": ["HK.00700"], "count": 1}
     rule = payload["data"][0]
     assert rule["code"] == "HK.00700"
@@ -469,6 +469,28 @@ def test_order_book_ticker_rt_data_cli_contracts():
     assert rt_data["status"] == "ok"
     assert rt_data["request"] == {"code": "HK.00700"}
     assert rt_data["data"][0]["volume"] == 1000
+
+
+class HangingSectionGateway(FakeFutuGateway):
+    def get_rt_data(self, code: str, *, section: str = "NORMAL"):
+        assert code == "HK.02618"
+        assert section == "HK_DARK"
+        return [{"time": "16:20", "price": 11.2, "trade_section": "HK_DARK"}]
+
+
+def test_rt_data_passes_non_normal_section():
+    writer = StringIO()
+    exit_code = futu_market_data_cli_main(
+        ["rt-data", "--code", "HK.02618", "--section", "HK_DARK", "--json"],
+        writer=writer,
+        gateway=HangingSectionGateway(),
+    )
+    payload = _strict_json_loads(writer.getvalue())
+
+    assert exit_code == 0
+    assert payload["status"] == "ok"
+    assert payload["request"] == {"code": "HK.02618", "section": "HK_DARK"}
+    assert payload["data"][0]["trade_section"] == "HK_DARK"
 
 
 def test_option_expirations_and_chain_cli_contracts():

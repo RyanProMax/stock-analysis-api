@@ -1,13 +1,13 @@
-# Futu/OpenD 路由与输出 Contract
+# Futu CLI 路由与输出 Contract
 
-> 本文件记录 `stock-analysis-skill` 对 Futu/OpenD 能力的统一路由、输出模板和安全边界。本仓库不复制富途脚本，不直接实现行情、账户或交易逻辑；Futu/OpenD 统一通过 `stock-analysis-api/scripts/futu_market_data.py`、`stock-analysis-api/scripts/grey_market_watch.py` 或后续 API provider 扩展接入。尚未迁入 API 的能力必须明确标记为未支持，不再路由到外部 Futu skill。通过本 skill 使用 Futu/OpenD 时只允许查询操作。
+> 本文件记录 `stock-analysis-skill` 对 Futu 能力的统一路由、输出模板和安全边界。本仓库不复制富途脚本，不直接实现行情、账户或交易逻辑；Futu 能力统一通过 `stock-analysis-api/scripts/futu_market_data.py`、`stock-analysis-api/scripts/grey_market_watch.py` 或后续 API provider 扩展接入（底层经官方 `futu` CLI + OAuth 通信，无需 OpenD）。尚未迁入 API 的能力必须明确标记为未支持，不再路由到外部旧 Futu skill。通过本 skill 使用 Futu CLI 时只允许查询操作。
 
 ## 全局只读护栏
 
 - 只允许调用行情、盘口、逐笔、分时、K 线、IPO、港股 IPO 暗盘 watch、期权链、账户、资金、持仓、订单、成交、流水等查询能力。
 - 禁止下单、改单、撤单、交易解锁、订阅推送、创建 / 修改价格提醒、写入 watchlist、修改配置、导出文件或任何其他状态变更。
 - 用户明确要求定时只读查询时，允许 API 侧写入 scheduler tick 节流状态；该状态不能包含券商账户、订单、订阅或 watchlist 写入。
-- 用户请求写入 / 编辑 / 下单 / 订阅 / 解锁时，必须拒绝执行；不得用模拟账户、已登录 OpenD 或用户二次确认作为绕过理由。
+- 用户请求写入 / 编辑 / 下单 / 订阅 / 解锁时，必须拒绝执行；不得用模拟账户、已登录 OAuth 或用户二次确认作为绕过理由。
 
 ## 能力边界
 
@@ -22,14 +22,14 @@
 | 港股 IPO 暗盘 / OTC 定时查询 | `stock-analysis-api` / `scripts/grey_market_watch.py` | Futu 为正式 provider；Tiger / Fosun 等未接入正式授权 API 时返回 `unsupported` |
 | 账户、资金、持仓、订单、成交、流水 | `stock-analysis-api` / `scripts/futu_market_data.py` | 仅限 Futu `SIMULATE` 环境只读查询，按最小必要原则展示 |
 | 窝轮 / 牛熊证、资金流、资金分布、经纪队列、板块与成分股、条件选股、期货资料 | 未迁入 API | 明确返回暂不支持，并进入 API provider backlog |
-| OpenD 安装、启动、升级、SDK 环境检查 | 环境前置条件 | 本 skill 不执行安装脚本；只说明 API Futu CLI / OpenD 环境不可用 |
+| `futu` CLI 安装、升级、OAuth 登录检查 | 环境前置条件 | 本 skill 不执行安装脚本；只说明 API Futu CLI 环境不可用或未登录（`futu auth login`） |
 | 原始 Tushare 接口、自定义字段、接口文档 | `Tushare 使用技能` | 保留原始数据研究能力 |
 
 ## 通用字段规则
 
 - 时间：面向用户统一展示北京时间（Asia/Shanghai, UTC+8）；源数据时间保留在 `source_time`。
 - 百分比：内部 ratio 字段保持小数；面向用户展示为百分比，例如 `0.021` -> `+2.10%`。
-- 数据源：必须标注 `source`，例如 `stock-analysis-api`、`futu_opend`、`tushare`。
+- 数据源：必须标注 `source`，例如 `stock-analysis-api`、`futu_cli`、`tushare`。
 - 降级：源端不可用时输出 `status=degraded` 或 `status=failed`，不要伪造行情或账户数据。
 - 建议边界：不输出买卖建议、目标价、主观 conviction；只输出事实、触发原因和风险提示。
 
@@ -41,9 +41,9 @@
   `stock-analysis-api` 的顺序解析 API 根目录，并按 `STOCK_ANALYSIS_UV` /
   `UV_BIN` / `UV` / PATH / `$HOME/.local/bin/uv` / `$HOME/.cargo/bin/uv`
   解析绝对 `uv`。
-- `/hkipo` 当前 IPO 池必须生成 `cd <api_root> && <uv> run python scripts/futu_market_data.py ipo-list --market HK --json`；若 API CLI 或 `uv` 缺失，prompt 必须明确写出 Futu/OpenD 预检失败原因，再允许降级到 HKEX / 公司公告 / 财经站。
-- `/research HK.*` 与 `/research *.HK` 必须更严格：executor 先用 `cd <api_root> && <uv> run python scripts/futu_market_data.py global-state --json` 做 OpenD 只读预检；API CLI、`uv`、OpenD 或行情登录不可用时，直接返回 `final_markdown` 询问用户是否继续，不生成研报 prompt。
-- 只有用户明确追加 `--continue-without-opend` 后，`/research` 港股才允许按 HKEX / 公司公告 / AKShare / yfinance 降级继续；这类确认只放开数据源降级，不放开任何写入、订阅或交易能力。
+- `/hkipo` 当前 IPO 池必须生成 `cd <api_root> && <uv> run python scripts/futu_market_data.py ipo-list --market HK --json`；若 API CLI 或 `uv` 缺失，prompt 必须明确写出 Futu CLI 预检失败原因，再允许降级到 HKEX / 公司公告 / 财经站。
+- `/research HK.*` 与 `/research *.HK` 必须更严格：executor 先用 `cd <api_root> && <uv> run python scripts/futu_market_data.py global-state --json` 做 Futu CLI 只读预检；API CLI、`uv` 或行情 OAuth 登录不可用时，直接返回 `final_markdown` 询问用户是否继续，不生成研报 prompt。
+- 只有用户明确追加 `--continue-without-opend`（或 `--continue-without-futu`）后，`/research` 港股才允许按 HKEX / 公司公告 / AKShare / yfinance 降级继续；这类确认只放开数据源降级，不放开任何写入、订阅或交易能力。
 
 
 ## Watchlist 选路规则
@@ -57,7 +57,7 @@ watchlist 监控必须先按标的、市场和所需数据粒度拆分，不要�
 | 全部是 A 股股票 / ETF 的 6 位代码，且只需要现价、涨跌幅、全量快照、简单异动提醒 | `stock-analysis-api` / `scripts/poll_realtime_quotes.py` | 低 token、稳定 JSON、适合 IM 定时推送 |
 | 标的包含 `HK.` / `US.` 等 API Futu CLI 已支持市场前缀，且只需 snapshot / K 线 / 盘口 / 逐笔 / 分时 / 期权链 / 市场状态 | `stock-analysis-api` / `scripts/futu_market_data.py` | 需要 Futu 多市场代码体系 |
 | 港股 IPO 暗盘 / OTC 报价、剂泰这类新股暗盘定时监听 | `stock-analysis-api` / `scripts/grey_market_watch.py` | 需要暗盘时间窗、provider capability 和调度节流 |
-| 用户明确说“富途”“OpenD”“牛牛”“Futu” | API Futu CLI 已支持能力 | 尊重用户指定数据源，但不绕回非 API provider |
+| 用户明确说“富途”“牛牛”“Futu” | API Futu CLI 已支持能力 | 尊重用户指定数据源，但不绕回非 API provider |
 | 需要账户、持仓、订单、成交、流水查询 | `stock-analysis-api` / `scripts/futu_market_data.py` | 仅限 Futu `SIMULATE` 只读查询；不触发交易写操作 |
 | 需要窝轮 / 牛熊证、资金流、资金分布、经纪队列、板块、条件选股或期货资料 | 未迁入 API | 明确返回暂不支持，不伪造结果 |
 | 用户明确要原始 Tushare 字段、接口清单或自定义时间窗 | `Tushare 使用技能` | 保留原始数据研究路径 |
@@ -71,16 +71,16 @@ watchlist 监控必须先按标的、市场和所需数据粒度拆分，不要�
 
 ### A 股是否改走 Futu
 
-A 股默认仍走 `stock-analysis-api` CLI。只有以下情况才把 A 股 watchlist 改走 Futu/OpenD：
+A 股默认仍走 `stock-analysis-api` CLI。只有以下情况才把 A 股 watchlist 改走 Futu CLI：
 
-- 用户明确指定“用富途 / OpenD 查 A 股”；
+- 用户明确指定“用富途 / Futu 查 A 股”；
 - 需要盘口、逐笔、分时、K 线查询；
 - 需要和富途账户持仓、订单等只读信息联动；
 - `poll_realtime_quotes.py` 明确不支持该标的，且可以确定对应 Futu 代码（例如 `SH.600000` / `SZ.000001`）。
 
 ### 失败与降级
 
-- Futu 路由需要 OpenD；如果 OpenD 未启动或 SDK 不满足要求，说明 API Futu CLI / OpenD 环境不可用，不要伪造行情。
+- Futu 路由需要本机 `futu` CLI 且已完成 `futu auth login`；若 CLI 缺失或未登录，说明 API Futu CLI 环境不可用，不要伪造行情。
 - `poll_realtime_quotes.py` 返回 `partial` 时，成功 item 正常展示，失败 item 进入异常区或按用户要求剔除。
 - 用户要求“全量标的都返回”时，输出所有成功 item；异动 item 加 emoji 和原因。
 - 用户要求“不说明未纳入”时，只展示成功监控集合，不输出剔除列表。
@@ -93,7 +93,7 @@ A 股默认仍走 `stock-analysis-api` CLI。只有以下情况才把 A 股 watc
 {
   "type": "quote_snapshot",
   "status": "ok",
-  "source": "futu_opend",
+  "source": "futu_cli",
   "market": "HK",
   "symbol": "HK.00700",
   "name": "腾讯控股",
@@ -213,7 +213,7 @@ A 股默认仍走 `stock-analysis-api` CLI。只有以下情况才把 A 股 watc
 {
   "type": "option_chain",
   "status": "ok",
-  "source": "futu_opend",
+  "source": "futu_cli",
   "underlying": "US.AAPL",
   "expiration": "2026-05-15",
   "items": [
@@ -241,7 +241,7 @@ A 股默认仍走 `stock-analysis-api` CLI。只有以下情况才把 A 股 watc
 {
   "type": "portfolio_risk",
   "status": "ok",
-  "source": "futu_opend",
+  "source": "futu_cli",
   "environment": "SIMULATE",
   "display_time": "2026-04-27 10:30 北京时间",
   "account_summary": {

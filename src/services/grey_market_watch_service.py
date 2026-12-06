@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
-from ..data_provider.sources.futu import FutuMarketDataProvider, FutuOpenDGateway, to_jsonable
+from ..data_provider.sources.futu import FutuCliGateway, FutuMarketDataProvider, to_jsonable
 from ..model.trading import MarketSnapshot
 
 DEFAULT_PROVIDERS = ("futu", "tiger", "fosun")
@@ -147,7 +147,7 @@ class GreyMarketWatchService:
         timezone_name: str = "Asia/Shanghai",
     ) -> None:
         self.timezone = ZoneInfo(timezone_name)
-        self.futu_gateway = futu_gateway or FutuOpenDGateway()
+        self.futu_gateway = futu_gateway or FutuCliGateway()
         self.futu_market_data = futu_market_data or FutuMarketDataProvider(
             gateway=self.futu_gateway
         )

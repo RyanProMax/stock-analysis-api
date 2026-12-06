@@ -410,7 +410,7 @@ class ResearchCommandTest(unittest.TestCase):
         content = reply["content"]
 
         self.assertEqual(reply["type"], "final_markdown")
-        self.assertIn("OpenD 预检未通过", content)
+        self.assertIn("Futu CLI 预检未通过", content)
         self.assertIn("是否继续", content)
         self.assertIn("/research HK.00700 --continue-without-opend", content)
         self.assertNotIn("assistant_prompt", json.dumps(result, ensure_ascii=False))
@@ -434,7 +434,7 @@ class ResearchCommandTest(unittest.TestCase):
         content = reply["content"]
 
         self.assertEqual(reply["type"], "assistant_prompt")
-        self.assertIn("用户已确认 OpenD 不可用时继续", content)
+        self.assertIn("用户已确认 Futu CLI 不可用时继续", content)
         self.assertIn("港股数据层降级", content)
 
     def test_hk_symbol_builds_assistant_prompt_with_hk_deferred_data_path(self) -> None:
@@ -456,7 +456,7 @@ class ResearchCommandTest(unittest.TestCase):
         content = reply["content"]
 
         self.assertEqual(reply["type"], "assistant_prompt")
-        self.assertIn("OpenD 预检已通过", content)
+        self.assertIn("Futu CLI 预检已通过", content)
         self.assertIn("scripts/futu_market_data.py global-state --json", content)
         self.assertIn("HK.00700", content)
         self.assertIn("0700.HK", content)
@@ -478,7 +478,7 @@ class ResearchCommandTest(unittest.TestCase):
             futu_cli.write_text("#!/usr/bin/env python\n", encoding="utf-8")
             uv_path.parent.mkdir(parents=True)
             uv_path.write_text(
-                '#!/bin/sh\necho \'{"status":"ok","source":"futu_opend","data":{"qot_logined":true}}\'\n',
+                '#!/bin/sh\necho \'{"status":"ok","source":"futu_cli","data":{"qot_logined":true}}\'\n',
                 encoding="utf-8",
             )
             uv_path.chmod(0o755)
@@ -508,7 +508,7 @@ class ResearchCommandTest(unittest.TestCase):
         content = payload["reply"]["content"]
 
         self.assertEqual(payload["reply"]["type"], "assistant_prompt")
-        self.assertIn("OpenD 预检已通过", content)
+        self.assertIn("Futu CLI 预检已通过", content)
         self.assertIn("scripts/futu_market_data.py global-state --json", content)
         self.assertIn("scripts/futu_market_data.py snapshot --codes HK.00700 --json", content)
         self.assertIn("scripts/futu_market_data.py kline --code HK.00700", content)
@@ -525,16 +525,23 @@ class ResearchCommandTest(unittest.TestCase):
             api_root = root / "stock-analysis-api"
             futu_cli = api_root / "scripts" / "futu_market_data.py"
             uv_path = root / "tooling" / "uv"
+            futu_bin = root / "user-home" / ".futu" / "bin" / "futu"
+            futu_token = root / "user-home" / ".futu" / "token.json"
             skill_dir.mkdir(parents=True)
             futu_cli.parent.mkdir(parents=True)
             futu_cli.write_text("#!/usr/bin/env python\n", encoding="utf-8")
             uv_path.parent.mkdir(parents=True)
             uv_path.write_text("#!/bin/sh\n", encoding="utf-8")
             uv_path.chmod(0o755)
+            futu_bin.parent.mkdir(parents=True)
+            futu_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+            futu_bin.chmod(0o755)
+            futu_token.write_text("{}", encoding="utf-8")
             env = {
                 "AGENT_FABRIC_SKILL_DIR": str(skill_dir),
                 "STOCK_ANALYSIS_API_ROOT": str(api_root),
                 "STOCK_ANALYSIS_UV": str(uv_path),
+                "HOME": str(root / "user-home"),
                 "PATH": "",
             }
 
@@ -553,6 +560,9 @@ class ResearchCommandTest(unittest.TestCase):
         run_env = run_mock.call_args.kwargs["env"]
         self.assertEqual(run_env["UV_CACHE_DIR"], str(runtime_dir / "uv-cache"))
         self.assertEqual(run_env["HOME"], str(runtime_dir / "home"))
+        self.assertEqual(run_env["FUTU_CLI_HOME"], str(root / "user-home"))
+        self.assertEqual(run_env["FUTU_CLI_BIN"], str(futu_bin))
+        self.assertEqual(run_env["FUTU_CLI_TOKEN_FILE"], str(futu_token))
 
     def test_hk_research_executor_limited_preflight_continues_to_agent_side_check(
         self,
@@ -562,7 +572,7 @@ class ResearchCommandTest(unittest.TestCase):
             "run_opend_preflight",
             return_value=research.OpenDPreflight(
                 ok=False,
-                reason="OpenD 预检超时（>8s）",
+                reason="Futu CLI 预检超时（>8s）",
                 command="cd /api && uv run python scripts/futu_market_data.py global-state --json",
             ),
         ):
@@ -577,10 +587,10 @@ class ResearchCommandTest(unittest.TestCase):
         content = result["reply"]["content"]
 
         self.assertEqual(result["reply"]["type"], "assistant_prompt")
-        self.assertIn("OpenD 预检状态未知", content)
+        self.assertIn("Futu CLI 预检状态未知", content)
         self.assertIn("global-state --json", content)
         self.assertIn("snapshot --codes HK.00700 --json", content)
-        self.assertNotIn("OpenD 预检未通过", content)
+        self.assertNotIn("Futu CLI 预检未通过", content)
 
     def test_main_hk_research_loads_installed_skill_env_file(self) -> None:
         with tempfile.TemporaryDirectory() as raw_root:
@@ -594,7 +604,7 @@ class ResearchCommandTest(unittest.TestCase):
             futu_cli.write_text("#!/usr/bin/env python\n", encoding="utf-8")
             uv_path.parent.mkdir(parents=True)
             uv_path.write_text(
-                '#!/bin/sh\necho \'{"status":"ok","source":"futu_opend","data":{"qot_logined":true}}\'\n',
+                '#!/bin/sh\necho \'{"status":"ok","source":"futu_cli","data":{"qot_logined":true}}\'\n',
                 encoding="utf-8",
             )
             uv_path.chmod(0o755)
@@ -628,11 +638,11 @@ class ResearchCommandTest(unittest.TestCase):
         content = payload["reply"]["content"]
 
         self.assertEqual(payload["reply"]["type"], "assistant_prompt")
-        self.assertIn("OpenD 预检已通过", content)
+        self.assertIn("Futu CLI 预检已通过", content)
         self.assertIn(f"cd {research.shlex.quote(str(api_root))}", content)
         self.assertIn(str(uv_path), content)
         self.assertIn("scripts/futu_market_data.py snapshot --codes HK.00700 --json", content)
-        self.assertNotIn("OpenD 预检未通过", content)
+        self.assertNotIn("Futu CLI 预检未通过", content)
         self.assertNotIn("futuapi", content.lower())
 
     def test_missing_symbol_returns_local_usage_markdown(self) -> None:

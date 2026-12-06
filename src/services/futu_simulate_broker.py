@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from ..data_provider.sources.futu import FutuOpenDTradeGateway
+from ..data_provider.sources.futu import FutuCliTradeGateway
 from ..model.trading import AccountSnapshot, OrderRequest, PositionSnapshot
 
 
@@ -45,7 +45,7 @@ class FutuSimulateBroker:
         market: str = "HK",
     ) -> None:
         self.currency = currency
-        self._gateway = gateway or FutuOpenDTradeGateway(market=market)
+        self._gateway = gateway or FutuCliTradeGateway(market=market)
 
     def get_account(self) -> AccountSnapshot:
         row = self._gateway.get_account(currency=self.currency)

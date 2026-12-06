@@ -36,7 +36,12 @@ MARKET_ALIASES = {
 US_SYMBOL_PATTERN = re.compile(r"[A-Z][A-Z0-9.-]{0,9}")
 SHORT_BARE_US_SYMBOL_PATTERN = re.compile(r"[A-Z][A-Z0-9.-]{0,4}")
 BARE_ENGLISH_COMPANY_PATTERN = re.compile(r"[A-Z][A-Z0-9&'.-]{5,79}")
-OPEND_CONTINUE_FLAGS = {"--continue-without-opend", "--confirm-without-opend", "--degraded-ok"}
+OPEND_CONTINUE_FLAGS = {
+    "--continue-without-opend",
+    "--continue-without-futu",
+    "--confirm-without-opend",
+    "--degraded-ok",
+}
 STOCK_ANALYZE_SCRIPT = Path("scripts") / "stock_analyze.py"
 FUTU_MARKET_DATA_SCRIPT = Path("scripts") / "futu_market_data.py"
 
@@ -252,6 +257,20 @@ def _opend_preflight_env(
     resolved_env = dict(os.environ if env is None else env)
     resolved_env.setdefault("PYTHONIOENCODING", "utf-8")
     if api_root is not None:
+        original_home = Path(resolved_env.get("HOME") or str(Path.home())).expanduser()
+        resolved_env.setdefault("FUTU_CLI_HOME", str(original_home))
+        if "FUTU_CLI_BIN" not in resolved_env:
+            futu_bin = shutil.which("futu", path=resolved_env.get("PATH"))
+            if not futu_bin:
+                candidate_bin = original_home / ".futu" / "bin" / "futu"
+                if candidate_bin.is_file():
+                    futu_bin = str(candidate_bin)
+            if futu_bin:
+                resolved_env["FUTU_CLI_BIN"] = futu_bin
+        if "FUTU_CLI_TOKEN_FILE" not in resolved_env:
+            candidate_token = original_home / ".futu" / "token.json"
+            if candidate_token.is_file():
+                resolved_env["FUTU_CLI_TOKEN_FILE"] = str(candidate_token)
         runtime_dir = _opend_preflight_runtime_dir(api_root)
         resolved_env.setdefault("UV_CACHE_DIR", str(runtime_dir / "uv-cache"))
         resolved_env["HOME"] = str(runtime_dir / "home")
@@ -292,9 +311,9 @@ def run_opend_preflight(
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return OpenDPreflight(False, f"OpenD 预检超时（>{timeout_seconds}s）", command)
+        return OpenDPreflight(False, f"Futu CLI 预检超时（>{timeout_seconds}s）", command)
     except (FileNotFoundError, PermissionError) as exc:
-        return OpenDPreflight(False, f"OpenD 预检命令不可执行：{exc}", command)
+        return OpenDPreflight(False, f"Futu CLI 预检命令不可执行：{exc}", command)
 
     stdout = proc.stdout or ""
     stderr = proc.stderr or ""
@@ -304,12 +323,12 @@ def run_opend_preflight(
 
     json_line = _last_json_line(stdout)
     if not json_line:
-        return OpenDPreflight(False, "OpenD 预检未返回 JSON 结果", command)
+        return OpenDPreflight(False, "Futu CLI 预检未返回 JSON 结果", command)
 
     try:
         payload = json.loads(json_line)
     except json.JSONDecodeError:
-        return OpenDPreflight(False, "OpenD 预检 JSON 无法解析", command)
+        return OpenDPreflight(False, "Futu CLI 预检 JSON 无法解析", command)
 
     if payload.get("status") == "failed":
         reason = (
@@ -321,7 +340,11 @@ def run_opend_preflight(
 
     data = payload.get("data")
     if isinstance(data, dict) and data.get("qot_logined") is False:
-        return OpenDPreflight(False, "OpenD 行情服务未登录", command)
+        return OpenDPreflight(
+            False,
+            "Futu CLI 行情服务未登录，请先运行 `futu auth login`",
+            command,
+        )
 
     return OpenDPreflight(True, "stock-analysis-api Futu CLI 可调用", command)
 
@@ -337,12 +360,12 @@ def _opend_confirmation_reply(target: ResearchTarget, preflight: OpenDPreflight)
         "reply": {
             "type": "final_markdown",
             "content": (
-                f"OpenD 预检未通过：{preflight.reason}\n\n"
-                "港股 `/research` 默认必须先使用 Futu/OpenD 只读行情与市场状态。"
+                f"Futu CLI 预检未通过：{preflight.reason}\n\n"
+                "港股 `/research` 默认必须先使用 Futu CLI 只读行情与市场状态。"
                 "是否继续使用 HKEX / 公司公告 / AKShare / yfinance 等降级来源生成研报？\n\n"
                 "如果确认继续，请发送：\n"
                 f"`{confirm_command}`\n\n"
-                "如果不继续，请先启动 Futu OpenD 并确认行情连接可用后重试。"
+                "如果不继续，请先运行 `futu auth login` 确认 Futu CLI 行情连接可用后重试。"
             ),
         }
     }
@@ -537,7 +560,7 @@ def _market_execution_requirements(
 - 必须先检查 `STOCK_ANALYSIS_API_ROOT` 与 `uv` 是否可用，但不要把 `{target.input_symbol}` 直接当作美股普通股代码。
 - 先用上游 CLI 返回字段和公开权威来源核验唯一上市市场与标准代码；若唯一核验为 A 股或美股，再按 `stock-analysis-api` 标准 CLI 继续；若唯一核验为港股，切换到港股路径，使用 Futu/OpenD + HKEX / 公司公告 / AKShare / yfinance 降级规则。
 - 若标准 CLI 返回 `identity_conflict` / `identity_not_found`，或 `data.items[0].status` 为 `failed` / `not_supported` 且 `error.code` 指向 quote、core module、security type 或 identity 问题，必须解析 `data.items[0].error`、`data.items[0].info`、`data.items[0].meta.modules`、`meta.partial_reasons` 后再决定是否澄清或改道。
-- 若唯一核验为港股，必须先确认 Futu/OpenD 可调用；OpenD 不可用时必须停止并询问用户是否继续降级，不得自行改用 HKEX / yfinance 继续。
+- 若唯一核验为港股，必须先确认 Futu CLI 可调用；Futu CLI 不可用时必须停止并询问用户是否继续降级，不得自行改用 HKEX / yfinance 继续。
 - 若唯一核验为港股，最终报告标题和 Sources 必须使用港股标准代码，例如 `HK.00100` / `hk`，不得沿用待解析输入或错误的 `US.*` 标题。
 - 若无法唯一核验上市市场或存在同名歧义，必须先向用户澄清交易所或完整代码，不要用热度、记忆或单一搜索结果猜测。"""
 
@@ -566,41 +589,41 @@ def _market_execution_requirements(
     yahoo_symbol = target.yahoo_symbol or target.normalized_symbol
     if allow_opend_degraded:
         opend_status = (
-            "- 用户已确认 OpenD 不可用时继续；本次允许港股数据层降级，"
-            "但必须在数据可信度和降级说明中写清 Futu/OpenD 缺失影响。"
+            "- 用户已确认 Futu CLI 不可用时继续；本次允许港股数据层降级，"
+            "但必须在数据可信度和降级说明中写清 Futu CLI 缺失影响。"
         )
         fallback_rule = (
-            "- 港股字段缺失、延迟行情、HKEX PDF 无法抽取或 Futu/OpenD 不可用时，"
+            "- 港股字段缺失、延迟行情、HKEX PDF 无法抽取或 Futu CLI 不可用时，"
             "必须明确标注“港股数据层降级”；港股结论只能基于已核验事实。"
         )
     elif opend_preflight and opend_preflight.ok:
         command = f"`{opend_preflight.command}`" if opend_preflight.command else "预检命令"
         opend_status = (
-            f"- stock-analysis-api Futu CLI OpenD 预检已通过：{command}；"
-            "必须优先使用该 API CLI 的 Futu/OpenD 只读能力，不得跳过。"
+            f"- stock-analysis-api Futu CLI 预检已通过：{command}；"
+            "必须优先使用该 API CLI 的 Futu 只读能力，不得跳过。"
         )
         fallback_rule = (
             "- 港股字段缺失、延迟行情或 HKEX PDF 无法抽取时，必须明确标注“港股数据层降级”；"
-            "若 Futu/OpenD 执行阶段再次不可用，必须停止并询问用户确认，不得自行降级。"
+            "若 Futu CLI 执行阶段再次不可用，必须停止并询问用户确认，不得自行降级。"
         )
     elif opend_preflight and not opend_preflight.ok:
         command = (
             f"`{opend_preflight.command}`" if opend_preflight.command else "global-state 预检命令"
         )
         opend_status = (
-            f"- OpenD 预检状态未知：executor 侧未完成预检（{opend_preflight.reason}）。"
+            f"- Futu CLI 预检状态未知：executor 侧未完成预检（{opend_preflight.reason}）。"
             f"执行报告前必须先运行 stock-analysis-api Futu CLI 预检：{command}；"
             "若该命令失败，必须停止并询问用户确认，不得自行降级。"
         )
         fallback_rule = (
             "- 港股字段缺失、延迟行情或 HKEX PDF 无法抽取时，必须明确标注“港股数据层降级”；"
-            "Futu/OpenD 不可用时不得自行降级。"
+            "Futu CLI 不可用时不得自行降级。"
         )
     else:
-        opend_status = "- OpenD 预检状态未知；显式港股请求应由 executor 先预检，执行中发现不可用必须停止询问用户。"
+        opend_status = "- Futu CLI 预检状态未知；显式港股请求应由 executor 先预检，执行中发现不可用必须停止询问用户。"
         fallback_rule = (
             "- 港股字段缺失、延迟行情或 HKEX PDF 无法抽取时，必须明确标注“港股数据层降级”；"
-            "Futu/OpenD 不可用时不得自行降级。"
+            "Futu CLI 不可用时不得自行降级。"
         )
     return f"""市场路由：港股（后置支持）
 - 港股当前不走 `stock_analyze.py --market hk`；不要虚构该 CLI。
@@ -652,7 +675,7 @@ def build_prompt(
 
 任务目标
 - 只分析这一只股票，输出中文深度研报。
-- A 股 / 美股优先复用 `stock-analysis-api` 的标准化 objective analyze full mode；港股是后置支持，按 Futu/OpenD + HKEX / AKShare / yfinance 降级路径执行。
+- A 股 / 美股优先复用 `stock-analysis-api` 的标准化 objective analyze full mode；港股是后置支持，按 Futu CLI + HKEX / AKShare / yfinance 降级路径执行。
 - 必须读取并遵循 stock-analysis-skill 的 `references/research.md`，按统一研报模板输出。
 
 执行要求

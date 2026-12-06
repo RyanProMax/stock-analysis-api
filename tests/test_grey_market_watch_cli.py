@@ -27,7 +27,7 @@ class FakeFutuMarketData:
                 volume=120_000,
                 turnover=1_344_000.0,
                 as_of="2026-05-12 16:22:03",
-                source="futu_opend",
+                source="futu_cli",
                 raw={
                     "dark_status": "TRADING",
                     "bid_price": 11.18,

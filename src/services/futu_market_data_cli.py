@@ -12,21 +12,24 @@ from typing import Any, Callable, Iterable, TextIO, TypeVar
 import warnings
 
 from ..data_provider.sources.futu import (
+    FutuCliGateway,
+    FutuCliTradeGateway,
     FutuMarketDataProvider,
-    FutuOpenDGateway,
-    FutuOpenDTradeGateway,
     normalize_futu_code,
     to_jsonable,
 )
 from ..model.market import get_market_spec, normalize_market
 from ..model.trading import MarketSnapshot
 
-SOURCE = "futu_opend"
+SOURCE = "futu_cli"
 T = TypeVar("T")
 
 
 class FutuOpenDTimeoutError(TimeoutError):
     pass
+
+
+FutuCliTimeoutError = FutuOpenDTimeoutError
 
 
 HK_IPO_NAME_ALIASES: dict[str, dict[str, str]] = {
@@ -214,7 +217,11 @@ def _call_suppressing_stdout(func: Callable[..., T], *args: Any, **kwargs: Any) 
 
 
 def _futu_call_timeout_seconds() -> float:
-    raw_value = os.environ.get("FUTU_OPEND_CALL_TIMEOUT_SECONDS", "30").strip()
+    raw_value = (
+        os.environ.get("FUTU_CLI_CALL_TIMEOUT_SECONDS", "").strip()
+        or os.environ.get("FUTU_OPEND_CALL_TIMEOUT_SECONDS", "").strip()
+        or "30"
+    )
     if not raw_value:
         return 30.0
     try:
@@ -231,7 +238,7 @@ def _futu_call_deadline(timeout_seconds: float):
         return
 
     def _raise_timeout(_signum: int, _frame: Any) -> None:
-        raise FutuOpenDTimeoutError(f"Futu OpenD call timed out after {timeout_seconds:g}s")
+        raise FutuCliTimeoutError(f"Futu CLI call timed out after {timeout_seconds:g}s")
 
     previous_handler = signal.getsignal(signal.SIGALRM)
     signal.signal(signal.SIGALRM, _raise_timeout)
@@ -244,10 +251,10 @@ def _futu_call_deadline(timeout_seconds: float):
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Internal Futu/OpenD market data CLI")
+    parser = argparse.ArgumentParser(description="Internal Futu CLI market data adapter")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    global_state = subparsers.add_parser("global-state", help="Get OpenD global state")
+    global_state = subparsers.add_parser("global-state", help="Get Futu CLI auth and quote state")
     global_state.add_argument("--json", action="store_true", dest="output_json")
 
     ipo_list = subparsers.add_parser("ipo-list", help="Get IPO list")
@@ -292,6 +299,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     rt_data = subparsers.add_parser("rt-data", help="Get readonly intraday data")
     rt_data.add_argument("--code", required=True)
+    rt_data.add_argument(
+        "--section",
+        choices=["NORMAL", "FULL", "PREMARKET", "AFTERHOURS", "HK_DARK", "OVERNIGHT"],
+        default="NORMAL",
+    )
     rt_data.add_argument("--json", action="store_true", dest="output_json")
 
     option_expirations = subparsers.add_parser(
@@ -363,8 +375,8 @@ def _add_trade_query_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", dest="output_json")
 
 
-def _build_trade_gateway(args: argparse.Namespace) -> FutuOpenDTradeGateway:
-    return FutuOpenDTradeGateway(
+def _build_trade_gateway(args: argparse.Namespace) -> FutuCliTradeGateway:
+    return FutuCliTradeGateway(
         market=args.market,
         acc_id=args.acc_id,
         acc_index=args.acc_index,
@@ -382,7 +394,7 @@ def main(
     parser = _build_parser()
     try:
         args = parser.parse_args(argv)
-        gateway = gateway or FutuOpenDGateway()
+        gateway = gateway or FutuCliGateway()
         if args.command == "global-state":
             data = _call_suppressing_stdout(gateway.get_global_state)
             _write_payload(
@@ -496,13 +508,19 @@ def main(
 
         if args.command == "rt-data":
             code = _normalize_code_arg(args.code)
-            data = _call_suppressing_stdout(gateway.get_rt_data, code)
+            section = str(getattr(args, "section", "NORMAL") or "NORMAL").upper()
+            if section == "NORMAL":
+                data = _call_suppressing_stdout(gateway.get_rt_data, code)
+                request_payload: dict[str, Any] = {"code": code}
+            else:
+                data = _call_suppressing_stdout(gateway.get_rt_data, code, section=section)
+                request_payload = {"code": code, "section": section}
             _write_payload(
                 writer,
                 {
                     "status": "ok",
                     "source": SOURCE,
-                    "request": {"code": code},
+                    "request": request_payload,
                     "data": data,
                 },
             )
